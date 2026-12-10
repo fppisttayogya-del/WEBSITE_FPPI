@@ -1,7 +1,14 @@
-import { ketuaData,  }  from "@/lib/config";
+import { ketuaData } from "@/lib/config";
+import { getAnggotaByDivisi } from "@/lib/supabase";
 import styles from "./KetuaSection.module.css";
 
-export default function KetuaSection() {
+export default async function KetuaSection() {
+  const pengurusHarian = await getAnggotaByDivisi("pengurus-harian");
+  const ketuaRow =
+    pengurusHarian.find((a) => a.jabatan?.toLowerCase().includes("ketua umum")) ||
+    pengurusHarian.find((a) => a.jabatan?.toLowerCase() === "ketua");
+  const photoUrl = ketuaRow?.foto || ketuaData.photo;
+
   return (
     <section className={styles.section}>
       <div className={styles.card}>
@@ -14,9 +21,9 @@ export default function KetuaSection() {
         </div>
         <div className={styles.photoWrap}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={ketuaData.photo} alt={ketuaData.name} className={styles.photo}></img>
+          <img src={photoUrl} alt={ketuaData.name} className={styles.photo} />
         </div>
       </div>
     </section>
-  )
+  );
 }
