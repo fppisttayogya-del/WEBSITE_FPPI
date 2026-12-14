@@ -15,6 +15,12 @@ import {
   deleteBerita,
   seedBeritaLocalData,
   BeritaItem,
+  getProgramList,
+  createProgram,
+  updateProgram,
+  deleteProgram,
+  seedProgramLocalData,
+  ProgramItem,
   uploadFileToSupabase,
   supabase,
 } from "@/lib/supabase";
@@ -59,8 +65,8 @@ export default function AdminDashboardPage() {
   const [authError, setAuthError] = useState("");
   const [loggingIn, setLoggingIn] = useState(false);
 
-  // Tab Utama Admin: 'anggota' vs 'berita'
-  const [activeSection, setActiveSection] = useState<"anggota" | "berita">("berita");
+  // Tab Utama Admin: 'anggota' vs 'berita' vs 'program'
+  const [activeSection, setActiveSection] = useState<"anggota" | "berita" | "program">("berita");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -112,6 +118,33 @@ export default function AdminDashboardPage() {
   const [beritaFormError, setBeritaFormError] = useState("");
   const [seedingBerita, setSeedingBerita] = useState(false);
 
+  // ==========================================
+  // STATE MANAJEMEN PROGRAM & DOKUMENTASI EVENT
+  // ==========================================
+  const [programList, setProgramList] = useState<ProgramItem[]>([]);
+  const [loadingProgram, setLoadingProgram] = useState(false);
+  const [programStatusFilter, setProgramStatusFilter] = useState("semua");
+  const [programSearch, setProgramSearch] = useState("");
+  const [isProgramModalOpen, setIsProgramModalOpen] = useState(false);
+  const [editingProgram, setEditingProgram] = useState<ProgramItem | null>(null);
+  const [programFormData, setProgramFormData] = useState({
+    judul: "",
+    kategori: "Kompetisi",
+    status: "Selesai",
+    tanggal: "",
+    slug: "",
+    deskripsi: "",
+    image: "",
+    galeri: [] as string[],
+    timText: "",
+  });
+  const [manualGaleriUrl, setManualGaleriUrl] = useState("");
+  const [uploadingProgramCover, setUploadingProgramCover] = useState(false);
+  const [uploadingProgramGaleri, setUploadingProgramGaleri] = useState(false);
+  const [programSubmitting, setProgramSubmitting] = useState(false);
+  const [programFormError, setProgramFormError] = useState("");
+  const [seedingProgram, setSeedingProgram] = useState(false);
+
   // Check stored server-side HttpOnly session
   useEffect(() => {
     // Hapus sisa token lama di localStorage jika ada
@@ -158,10 +191,23 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const loadDataProgram = async () => {
+    setLoadingProgram(true);
+    try {
+      const res = await getProgramList();
+      setProgramList(res);
+    } catch (err) {
+      console.error("Gagal mengambil data program:", err);
+    } finally {
+      setLoadingProgram(false);
+    }
+  };
+
   useEffect(() => {
     if (isAuthenticated) {
       loadDataAnggota();
       loadDataBerita();
+      loadDataProgram();
     }
   }, [isAuthenticated]);
 
@@ -592,6 +638,228 @@ export default function AdminDashboardPage() {
     }
   };
 
+  // ==========================================
+  // HANDLERS PROGRAM & DOKUMENTASI EVENT
+  // ==========================================
+  const openAddProgramModal = () => {
+    setEditingProgram(null);
+    setProgramFormData({
+      judul: "",
+      kategori: "Kegiatan",
+      status: "Selesai",
+      tanggal: getFormattedCurrentDate(),
+      slug: "",
+      deskripsi: "",
+      image: "https://images.unsplash.com/photo-1517486808906-6ca8b3f04846?w=800&q=70",
+      galeri: [],
+      timText: "",
+    });
+    setManualGaleriUrl("");
+    setProgramFormError("");
+    setIsProgramModalOpen(true);
+  };
+
+  const openEditProgramModal = (item: ProgramItem) => {
+    setEditingProgram(item);
+    setProgramFormData({
+      judul: item.judul || "",
+      kategori: item.kategori || "Kegiatan",
+      status: item.status || "Selesai",
+      tanggal: item.tanggal || getFormattedCurrentDate(),
+      slug: item.slug || "",
+      deskripsi: item.deskripsi || "",
+      image: item.image || "",
+      galeri: item.galeri || [],
+      timText: (item.timPelaksana || []).map((t) => `${t.nama} | ${t.peran}`).join("\n"),
+    });
+    setManualGaleriUrl("");
+    setProgramFormError("");
+    setIsProgramModalOpen(true);
+  };
+
+  const handleProgramCoverChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      setProgramFormError("Format gambar tidak didukung. Gunakan JPG, PNG, WebP, atau GIF.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > MAX_IMAGE_SIZE_MB * 1024 * 1024) {
+      setProgramFormError(`Ukuran foto cover maksimal ${MAX_IMAGE_SIZE_MB}MB.`);
+      e.target.value = "";
+      return;
+    }
+
+    setUploadingProgramCover(true);
+    setProgramFormError("");
+    try {
+      const publicUrl = await uploadFileToSupabase(file, "images");
+      setProgramFormData((prev) => ({ ...prev, image: publicUrl }));
+    } catch (err: any) {
+      setProgramFormError("Gagal upload foto cover: " + (err.message || String(err)));
+    } finally {
+      setUploadingProgramCover(false);
+    }
+  };
+
+  const handleProgramGaleriUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    for (const file of files) {
+      if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+        setProgramFormError(`File "${file.name}" bukan format gambar yang didukung (JPG/PNG/WebP/GIF).`);
+        e.target.value = "";
+        return;
+      }
+      if (file.size > MAX_IMAGE_SIZE_MB * 1024 * 1024) {
+        setProgramFormError(`Ukuran "${file.name}" melebihi ${MAX_IMAGE_SIZE_MB}MB.`);
+        e.target.value = "";
+        return;
+      }
+    }
+
+    setUploadingProgramGaleri(true);
+    setProgramFormError("");
+    try {
+      const uploadedUrls: string[] = [];
+      for (const file of files) {
+        const url = await uploadFileToSupabase(file, "images");
+        uploadedUrls.push(url);
+      }
+      setProgramFormData((prev) => ({
+        ...prev,
+        galeri: [...prev.galeri, ...uploadedUrls],
+      }));
+    } catch (err: any) {
+      setProgramFormError("Gagal upload foto dokumentasi: " + (err.message || String(err)));
+    } finally {
+      setUploadingProgramGaleri(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleProgramSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const safeJudul = sanitizeText(programFormData.judul);
+    const safeKategori = sanitizeText(programFormData.kategori) || "Kegiatan";
+    const safeStatus = sanitizeText(programFormData.status) || "Selesai";
+    const safeTanggal = sanitizeText(programFormData.tanggal) || getFormattedCurrentDate();
+    const safeSlug = programFormData.slug.trim() || generateSlug(safeJudul);
+    const safeDeskripsi = sanitizeText(programFormData.deskripsi);
+    const safeImage =
+      programFormData.image.trim() ||
+      programFormData.galeri[0] ||
+      "https://images.unsplash.com/photo-1517486808906-6ca8b3f04846?w=800&q=70";
+
+    if (!safeJudul) {
+      setProgramFormError("Judul program / event wajib diisi!");
+      return;
+    }
+    if (!isValidUrl(safeImage)) {
+      setProgramFormError("URL cover program tidak valid.");
+      return;
+    }
+
+    const timPelaksana = programFormData.timText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const [namaRaw, peranRaw] = line.split("|");
+        return {
+          nama: sanitizeText(namaRaw || ""),
+          peran: sanitizeText(peranRaw || "Panitia"),
+        };
+      })
+      .filter((t) => t.nama.length > 0);
+
+    setProgramSubmitting(true);
+    setProgramFormError("");
+
+    try {
+      const isLocal = !editingProgram?.id || String(editingProgram.id).startsWith("local-");
+      if (editingProgram && !isLocal) {
+        await updateProgram(editingProgram.id!, {
+          judul: safeJudul,
+          kategori: safeKategori,
+          status: safeStatus,
+          tanggal: safeTanggal,
+          slug: safeSlug,
+          deskripsi: safeDeskripsi,
+          image: safeImage,
+          galeri: programFormData.galeri,
+          timPelaksana,
+        });
+      } else {
+        await createProgram({
+          judul: safeJudul,
+          kategori: safeKategori,
+          status: safeStatus,
+          tanggal: safeTanggal,
+          slug: safeSlug,
+          deskripsi: safeDeskripsi,
+          image: safeImage,
+          galeri: programFormData.galeri,
+          timPelaksana,
+        });
+      }
+
+      setIsProgramModalOpen(false);
+      await loadDataProgram();
+      showToast(editingProgram ? "Program & dokumentasi berhasil diperbarui!" : "Program & dokumentasi baru berhasil ditambahkan!");
+    } catch (err: any) {
+      setProgramFormError("Gagal menyimpan ke Supabase: " + (err.message || String(err)));
+    } finally {
+      setProgramSubmitting(false);
+    }
+  };
+
+  const handleDeleteProgram = async (item: ProgramItem) => {
+    if (!confirm(`Yakin ingin menghapus program "${item.judul}"?`)) return;
+
+    const idStr = String(item.id ?? "");
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idStr);
+    if (idStr.startsWith("local-") || !isUuid) {
+      alert(
+        `Data "${item.judul}" masih berasal dari bawaan lokal.\n\n` +
+        `Klik tombol "⚡ Impor Program Bawaan ke Supabase" terlebih dahulu agar tersimpan di database sebelum dihapus.`
+      );
+      return;
+    }
+
+    try {
+      await deleteProgram(item.id!);
+      await loadDataProgram();
+      showToast("Program berhasil dihapus.");
+    } catch (err: any) {
+      alert("Gagal menghapus program: " + (err.message || String(err)));
+    }
+  };
+
+  const handleSeedProgram = async () => {
+    if (!supabase) {
+      alert("Supabase client belum terhubung. Pastikan env terkonfigurasi!");
+      return;
+    }
+    if (!confirm("Impor seluruh data program bawaan (config.ts) ke tabel 'program' Supabase?")) {
+      return;
+    }
+
+    setSeedingProgram(true);
+    try {
+      await seedProgramLocalData();
+      showToast("Berhasil mengimpor data program bawaan ke Supabase!");
+      await loadDataProgram();
+    } catch (err: any) {
+      alert("Gagal mengimpor data program: " + (err.message || String(err)));
+    } finally {
+      setSeedingProgram(false);
+    }
+  };
+
   // Filter List Anggota
   const filteredAnggotaList =
     selectedDivisi === "semua"
@@ -625,6 +893,18 @@ export default function AdminDashboardPage() {
   const totalBerita = beritaList.length;
   const totalDokumenPdf = beritaList.filter((b) => Boolean(b.pdf_url || b.pdfUrl)).length;
   const totalJurnal = beritaList.filter((b) => (b.category || "").toLowerCase().includes("jurnal")).length;
+
+  // Filter & statistik program/dokumentasi
+  const filteredProgramList = programList.filter((item) => {
+    const matchSearch =
+      item.judul.toLowerCase().includes(programSearch.toLowerCase()) ||
+      item.kategori.toLowerCase().includes(programSearch.toLowerCase());
+    if (!matchSearch) return false;
+    if (programStatusFilter === "semua") return true;
+    return item.status.toLowerCase() === programStatusFilter.toLowerCase();
+  });
+  const totalProgramSelesai = programList.filter((p) => p.status === "Selesai").length;
+  const totalFotoDokumentasi = programList.reduce((acc, p) => acc + (p.galeri?.length || 0), 0);
 
   if (checkingAuth) {
     return (
@@ -700,6 +980,12 @@ export default function AdminDashboardPage() {
             onClick={() => setActiveSection("berita")}
           >
             📚 Berita &amp; Dokumen Jurnal ({beritaList.length})
+          </button>
+          <button
+            className={`${styles.sectionNavBtn} ${activeSection === "program" ? styles.sectionNavBtnActive : ""}`}
+            onClick={() => setActiveSection("program")}
+          >
+            📸 Program &amp; Dokumentasi ({programList.length})
           </button>
           <button
             className={`${styles.sectionNavBtn} ${activeSection === "anggota" ? styles.sectionNavBtnActive : ""}`}
@@ -887,7 +1173,131 @@ export default function AdminDashboardPage() {
         )}
 
         {/* ======================================================== */}
-        {/* SECTION 2: KELOLA ANGGOTA & PENGURUS */}
+        {/* SECTION 2: KELOLA PROGRAM & DOKUMENTASI EVENT */}
+        {/* ======================================================== */}
+        {activeSection === "program" && (
+          <div>
+            <div className={styles.statGrid}>
+              <div className={styles.statCard}>
+                <span className={styles.statNum}>{programList.length}</span>
+                <span className={styles.statLabel}>Total Program / Event</span>
+              </div>
+              <div className={styles.statCard}>
+                <span className={styles.statNum} style={{ color: "#10b981" }}>{totalProgramSelesai}</span>
+                <span className={styles.statLabel}>Event Terlaksana</span>
+              </div>
+              <div className={styles.statCard}>
+                <span className={styles.statNum} style={{ color: "#38bdf8" }}>{totalFotoDokumentasi}</span>
+                <span className={styles.statLabel}>Foto Dokumentasi Galeri</span>
+              </div>
+            </div>
+
+            <div className={styles.topControls}>
+              <div>
+                <h2 style={{ fontSize: "1.5rem", fontWeight: 700, marginBottom: 4 }}>
+                  Kelola Program &amp; Dokumentasi Event
+                </h2>
+                <p style={{ color: "#94a3b8", fontSize: "0.9rem" }}>
+                  Tambah event FPPI dan unggah foto-foto dokumentasi kegiatan untuk ditampilkan di halaman Program.
+                </p>
+              </div>
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+                <button
+                  onClick={handleSeedProgram}
+                  disabled={seedingProgram}
+                  className={styles.outlineBtn}
+                  title="Salin data program bawaan lokal ke database Supabase"
+                >
+                  {seedingProgram ? "Mengimpor..." : "⚡ Impor Program Bawaan ke Supabase"}
+                </button>
+                <button onClick={openAddProgramModal} className={styles.primaryBtn} style={{ width: "auto" }}>
+                  + Tambah Program / Dokumentasi
+                </button>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 16, marginBottom: 20 }}>
+              <div className={styles.tabs}>
+                {["semua", "Selesai", "Berjalan", "Rencana"].map((st) => (
+                  <button
+                    key={st}
+                    className={`${styles.tab} ${programStatusFilter === st ? styles.tabActive : ""}`}
+                    onClick={() => setProgramStatusFilter(st)}
+                  >
+                    {st === "semua" ? `Semua (${programList.length})` : st}
+                  </button>
+                ))}
+              </div>
+
+              <div className={styles.searchBox}>
+                <span>🔍</span>
+                <input
+                  type="text"
+                  placeholder="Cari nama program / event..."
+                  value={programSearch}
+                  onChange={(e) => setProgramSearch(e.target.value)}
+                />
+              </div>
+            </div>
+
+            {loadingProgram ? (
+              <div style={{ textAlign: "center", padding: "60px 0", color: "#94a3b8" }}>
+                Memuat data program &amp; dokumentasi...
+              </div>
+            ) : filteredProgramList.length === 0 ? (
+              <div style={{ textAlign: "center", padding: "60px 0", color: "#94a3b8" }}>
+                Belum ada program atau dokumentasi yang ditemukan.
+              </div>
+            ) : (
+              <div className={styles.grid}>
+                {filteredProgramList.map((item, idx) => (
+                  <div key={item.id || idx} className={styles.card}>
+                    <div className={styles.cardMedia}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={item.image}
+                        alt={item.judul}
+                        className={styles.cardImg}
+                        onError={(e) => {
+                          (e.target as HTMLElement).setAttribute(
+                            "src",
+                            "https://images.unsplash.com/photo-1517486808906-6ca8b3f04846?w=800&q=70"
+                          );
+                        }}
+                      />
+                      <span className={styles.cardDivisiBadge}>{item.kategori}</span>
+                      <span className={styles.docBadge}>
+                        📸 {item.galeri?.length || 0} Foto • {item.status}
+                      </span>
+                    </div>
+                    <div className={styles.cardBody}>
+                      <div style={{ fontSize: "0.78rem", color: "#94a3b8", marginBottom: 6 }}>
+                        📅 {item.tanggal}
+                      </div>
+                      <div className={styles.cardName} style={{ fontSize: "0.98rem", lineHeight: 1.4 }}>
+                        {item.judul}
+                      </div>
+                      <p style={{ fontSize: "0.82rem", color: "#94a3b8", marginTop: 6, marginBottom: 12, lineHeight: 1.5 }}>
+                        {item.deskripsi}
+                      </p>
+                      <div className={styles.cardFooter}>
+                        <button onClick={() => openEditProgramModal(item)} className={styles.editBtn}>
+                          ✏️ Edit &amp; Galeri
+                        </button>
+                        <button onClick={() => handleDeleteProgram(item)} className={styles.delBtn}>
+                          🗑️ Hapus
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ======================================================== */}
+        {/* SECTION 3: KELOLA ANGGOTA & PENGURUS */}
         {/* ======================================================== */}
         {activeSection === "anggota" && (
           <div>
@@ -1350,6 +1760,283 @@ export default function AdminDashboardPage() {
                   style={{ flex: 1 }}
                 >
                   {beritaSubmitting ? "Menyimpan Dokumen..." : "Simpan & Publikasikan"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL FORM ADD / EDIT PROGRAM & DOKUMENTASI EVENT */}
+      {/* ======================================================== */}
+      {isProgramModalOpen && (
+        <div className={styles.modalOverlay}>
+          <div className={`${styles.modal} ${styles.modalScrollable}`}>
+            <div className={styles.modalHeader}>
+              <h3 className={styles.modalTitle}>
+                {editingProgram ? "Edit Program & Dokumentasi Event" : "Tambah Program & Dokumentasi Baru"}
+              </h3>
+              <button onClick={() => setIsProgramModalOpen(false)} className={styles.closeBtn}>
+                ×
+              </button>
+            </div>
+
+            <form onSubmit={handleProgramSubmit}>
+              <div className={styles.inputGroup}>
+                <label className={styles.label}>Judul Program / Event *</label>
+                <input
+                  type="text"
+                  className={styles.input}
+                  placeholder="Contoh: LKTIN FPPI 2025"
+                  value={programFormData.judul}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setProgramFormData((prev) => ({
+                      ...prev,
+                      judul: val,
+                      slug: prev.slug || generateSlug(val),
+                    }));
+                  }}
+                  required
+                />
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                <div className={styles.inputGroup}>
+                  <label className={styles.label}>Kategori</label>
+                  <select
+                    className={styles.select}
+                    value={programFormData.kategori}
+                    onChange={(e) => setProgramFormData((prev) => ({ ...prev, kategori: e.target.value }))}
+                  >
+                    <option value="Kompetisi">Kompetisi</option>
+                    <option value="Pelatihan">Pelatihan</option>
+                    <option value="Seminar">Seminar</option>
+                    <option value="Diskusi">Diskusi</option>
+                    <option value="Kegiatan">Kegiatan</option>
+                    <option value="Internal">Internal</option>
+                  </select>
+                </div>
+
+                <div className={styles.inputGroup}>
+                  <label className={styles.label}>Status Event</label>
+                  <select
+                    className={styles.select}
+                    value={programFormData.status}
+                    onChange={(e) => setProgramFormData((prev) => ({ ...prev, status: e.target.value }))}
+                  >
+                    <option value="Selesai">Selesai</option>
+                    <option value="Berjalan">Berjalan</option>
+                    <option value="Rencana">Rencana</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                <div className={styles.inputGroup}>
+                  <label className={styles.label}>Tanggal Pelaksanaan</label>
+                  <input
+                    type="text"
+                    className={styles.input}
+                    placeholder="Contoh: 10 Jan 2025 – 15 Mar 2025"
+                    value={programFormData.tanggal}
+                    onChange={(e) => setProgramFormData((prev) => ({ ...prev, tanggal: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className={styles.inputGroup}>
+                  <label className={styles.label}>Slug URL</label>
+                  <input
+                    type="text"
+                    className={styles.input}
+                    placeholder="contoh-event-fppi"
+                    value={programFormData.slug}
+                    onChange={(e) => setProgramFormData((prev) => ({ ...prev, slug: e.target.value }))}
+                  />
+                </div>
+              </div>
+
+              <div className={styles.inputGroup}>
+                <label className={styles.label}>Deskripsi Singkat Event</label>
+                <textarea
+                  className={styles.input}
+                  rows={3}
+                  placeholder="Jelaskan kegiatan atau dokumentasi event ini..."
+                  value={programFormData.deskripsi}
+                  onChange={(e) => setProgramFormData((prev) => ({ ...prev, deskripsi: e.target.value }))}
+                />
+              </div>
+
+              <div className={styles.inputGroup}>
+                <label className={styles.label}>Cover Utama Event (URL atau Upload)</label>
+                <input
+                  type="text"
+                  className={styles.input}
+                  placeholder="https://..."
+                  value={programFormData.image}
+                  onChange={(e) => setProgramFormData((prev) => ({ ...prev, image: e.target.value }))}
+                />
+                <div style={{ marginTop: 6 }}>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className={styles.input}
+                    onChange={handleProgramCoverChange}
+                  />
+                  {uploadingProgramCover && (
+                    <p style={{ color: "#38bdf8", fontSize: "0.85rem", marginTop: 4 }}>
+                      ⏳ Mengunggah cover event...
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* UPLOAD GALERI DOKUMENTASI MULTIPLE FOTO */}
+              <div
+                className={styles.inputGroup}
+                style={{
+                  background: "rgba(56, 189, 248, 0.05)",
+                  padding: 14,
+                  borderRadius: 12,
+                  border: "1px solid rgba(56, 189, 248, 0.2)",
+                }}
+              >
+                <label className={styles.label} style={{ color: "#38bdf8" }}>
+                  📸 Foto Dokumentasi Event (Bisa pilih banyak foto sekaligus)
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  className={styles.input}
+                  onChange={handleProgramGaleriUpload}
+                />
+                {uploadingProgramGaleri && (
+                  <p style={{ color: "#38bdf8", fontSize: "0.85rem", marginTop: 6 }}>
+                    ⏳ Mengunggah foto dokumentasi ke bucket &apos;images&apos;...
+                  </p>
+                )}
+
+                <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                  <input
+                    type="text"
+                    className={styles.input}
+                    placeholder="Atau tempel URL foto dokumentasi..."
+                    value={manualGaleriUrl}
+                    onChange={(e) => setManualGaleriUrl(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className={styles.outlineBtn}
+                    onClick={() => {
+                      const trimmed = manualGaleriUrl.trim();
+                      if (!trimmed) return;
+                      if (!isValidUrl(trimmed)) {
+                        setProgramFormError("URL foto dokumentasi tidak valid.");
+                        return;
+                      }
+                      setProgramFormData((prev) => ({
+                        ...prev,
+                        galeri: [...prev.galeri, trimmed],
+                      }));
+                      setManualGaleriUrl("");
+                    }}
+                  >
+                    + Tambah
+                  </button>
+                </div>
+
+                {programFormData.galeri.length > 0 && (
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fill, minmax(90px, 1fr))",
+                      gap: 8,
+                      marginTop: 12,
+                    }}
+                  >
+                    {programFormData.galeri.map((fotoUrl, i) => (
+                      <div key={i} style={{ position: "relative" }}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={fotoUrl}
+                          alt={`Dokumentasi ${i + 1}`}
+                          style={{
+                            width: "100%",
+                            height: 68,
+                            objectFit: "cover",
+                            borderRadius: 8,
+                            border: "1px solid rgba(255,255,255,0.15)",
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setProgramFormData((prev) => ({
+                              ...prev,
+                              galeri: prev.galeri.filter((_, idx) => idx !== i),
+                            }))
+                          }
+                          title="Hapus foto ini"
+                          style={{
+                            position: "absolute",
+                            top: 4,
+                            right: 4,
+                            background: "rgba(239, 68, 68, 0.9)",
+                            color: "#fff",
+                            border: "none",
+                            borderRadius: "50%",
+                            width: 20,
+                            height: 20,
+                            fontSize: 12,
+                            cursor: "pointer",
+                            lineHeight: "20px",
+                          }}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className={styles.inputGroup}>
+                <label className={styles.label}>
+                  Tim Pelaksana (Opsional — 1 baris per orang: Nama | Peran)
+                </label>
+                <textarea
+                  className={styles.input}
+                  rows={3}
+                  placeholder={"Budi | Penanggung Jawab\nSiti | Dokumentasi"}
+                  value={programFormData.timText}
+                  onChange={(e) => setProgramFormData((prev) => ({ ...prev, timText: e.target.value }))}
+                />
+              </div>
+
+              {programFormError && (
+                <p style={{ color: "#f87171", fontSize: "0.85rem", marginBottom: 16 }}>
+                  {programFormError}
+                </p>
+              )}
+
+              <div className={styles.modalActions}>
+                <button
+                  type="button"
+                  onClick={() => setIsProgramModalOpen(false)}
+                  className={styles.outlineBtn}
+                  style={{ flex: 1 }}
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={programSubmitting || uploadingProgramCover || uploadingProgramGaleri}
+                  className={styles.primaryBtn}
+                  style={{ flex: 1 }}
+                >
+                  {programSubmitting ? "Menyimpan..." : "Simpan Program"}
                 </button>
               </div>
             </form>

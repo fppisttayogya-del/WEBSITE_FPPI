@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { beritaData, Berita, divisiData } from "./config";
+import { beritaData, Berita, divisiData, programData } from "./config";
 
 const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const supabaseUrl = rawUrl.replace(/\/rest\/v1\/?$/, "").replace(/\/$/, "");
@@ -432,6 +432,195 @@ export async function uploadFileToSupabase(
     .getPublicUrl(data.path);
 
   return publicUrlData.publicUrl;
+}
+
+// ==========================================
+// PROGRAM & DOKUMENTASI EVENT
+// ==========================================
+
+export interface ProgramTimItem {
+  nama: string;
+  peran: string;
+}
+
+export interface ProgramItem {
+  id?: number | string;
+  slug: string;
+  judul: string;
+  kategori: string;
+  status: string;
+  tanggal: string;
+  deskripsi: string;
+  image: string;
+  galeri: string[];
+  timPelaksana: ProgramTimItem[];
+}
+
+function mapLocalPrograms(): ProgramItem[] {
+  return programData.map((p) => ({
+    id: `local-prog-${p.id}`,
+    slug: p.slug,
+    judul: p.judul,
+    kategori: p.kategori,
+    status: p.status,
+    tanggal: p.tanggal,
+    deskripsi: p.deskripsi,
+    image: p.image,
+    galeri: [],
+    timPelaksana: p.timPelaksana || [],
+  }));
+}
+
+function mapProgramRow(row: Record<string, any>): ProgramItem {
+  const galeri = Array.isArray(row.galeri) ? row.galeri.filter((u: unknown) => typeof u === "string" && u.trim() !== "") : [];
+  const tim = Array.isArray(row.tim_pelaksana)
+    ? row.tim_pelaksana
+    : Array.isArray(row.timPelaksana)
+      ? row.timPelaksana
+      : [];
+
+  return {
+    id: (!isNaN(Number(row.id)) && String(row.id).trim() !== "") ? Number(row.id) : String(row.id),
+    slug: row.slug || "",
+    judul: row.judul || "Tanpa Judul",
+    kategori: row.kategori || "Kegiatan",
+    status: row.status || "Selesai",
+    tanggal: row.tanggal || "",
+    deskripsi: row.deskripsi || "",
+    image: row.image || "",
+    galeri,
+    timPelaksana: tim,
+  };
+}
+
+/**
+ * Mengambil daftar program & dokumentasi event dari Supabase (fallback ke config.ts).
+ */
+export async function getProgramList(): Promise<ProgramItem[]> {
+  if (!supabase) return mapLocalPrograms();
+
+  try {
+    const { data, error } = await supabase
+      .from("program")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error || !data || data.length === 0) {
+      if (error) console.warn("Supabase program fetch warning:", error.message);
+      return mapLocalPrograms();
+    }
+
+    return data.map(mapProgramRow);
+  } catch (err) {
+    console.warn("Supabase program fetch error, fallback to local:", err);
+    return mapLocalPrograms();
+  }
+}
+
+/**
+ * Mengambil detail 1 program & dokumentasi berdasarkan slug dari Supabase (fallback ke config.ts).
+ */
+export async function getProgramBySlug(slug: string): Promise<ProgramItem | null> {
+  const localMatch = mapLocalPrograms().find((p) => p.slug === slug) || null;
+  if (!supabase) return localMatch;
+
+  try {
+    const { data, error } = await supabase
+      .from("program")
+      .select("*")
+      .eq("slug", slug)
+      .single();
+
+    if (error || !data) return localMatch;
+    return mapProgramRow(data);
+  } catch {
+    return localMatch;
+  }
+}
+
+/**
+ * Tambah program & dokumentasi event baru ke Supabase.
+ */
+export async function createProgram(item: Omit<ProgramItem, "id">) {
+  if (!supabase) {
+    throw new Error("Supabase client belum terkonfigurasi di env.");
+  }
+  const payload = {
+    slug: item.slug,
+    judul: item.judul,
+    kategori: item.kategori,
+    status: item.status,
+    tanggal: item.tanggal,
+    deskripsi: item.deskripsi,
+    image: item.image,
+    galeri: item.galeri || [],
+    tim_pelaksana: item.timPelaksana || [],
+  };
+  const { data, error } = await supabase.from("program").insert([payload]).select();
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Update program & dokumentasi event di Supabase.
+ */
+export async function updateProgram(id: number | string, item: Partial<ProgramItem>) {
+  if (!supabase) {
+    throw new Error("Supabase client belum terkonfigurasi di env.");
+  }
+  const payload: Record<string, any> = {};
+  if (item.slug !== undefined) payload.slug = item.slug;
+  if (item.judul !== undefined) payload.judul = item.judul;
+  if (item.kategori !== undefined) payload.kategori = item.kategori;
+  if (item.status !== undefined) payload.status = item.status;
+  if (item.tanggal !== undefined) payload.tanggal = item.tanggal;
+  if (item.deskripsi !== undefined) payload.deskripsi = item.deskripsi;
+  if (item.image !== undefined) payload.image = item.image;
+  if (item.galeri !== undefined) payload.galeri = item.galeri;
+  if (item.timPelaksana !== undefined) payload.tim_pelaksana = item.timPelaksana;
+
+  const { data, error } = await supabase
+    .from("program")
+    .update(payload)
+    .eq("id", id)
+    .select();
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Hapus program & dokumentasi event dari Supabase.
+ */
+export async function deleteProgram(id: number | string) {
+  if (!supabase) {
+    throw new Error("Supabase client belum terkonfigurasi di env.");
+  }
+  const { data, error } = await supabase.from("program").delete().eq("id", id);
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Impor data awal program bawaan (config.ts) ke Supabase.
+ */
+export async function seedProgramLocalData() {
+  if (!supabase) {
+    throw new Error("Supabase client belum terkonfigurasi di env.");
+  }
+  const itemsToInsert = programData.map((p) => ({
+    slug: p.slug,
+    judul: p.judul,
+    kategori: p.kategori,
+    status: p.status,
+    tanggal: p.tanggal,
+    deskripsi: p.deskripsi,
+    image: p.image,
+    galeri: [],
+    tim_pelaksana: p.timPelaksana || [],
+  }));
+  const { data, error } = await supabase.from("program").insert(itemsToInsert).select();
+  if (error) throw error;
+  return data;
 }
 
 

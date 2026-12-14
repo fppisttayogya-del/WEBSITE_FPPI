@@ -239,6 +239,38 @@
     border-color: var(--blue2);
 }
 
+.gallerySection {
+    margin-top: 32px;
+}
+
+.galleryGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 12px;
+}
+
+.galleryItem {
+    display: block;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    aspect-ratio: 16 / 10;
+    background: var(--card);
+    transition: transform 0.2s, border-color 0.2s;
+}
+
+.galleryItem:hover {
+    transform: translateY(-2px);
+    border-color: var(--blue2);
+}
+
+.galleryImg {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
 @media (max-width: 768px) {
     .detailInner {
         grid-template-columns: 1fr;
