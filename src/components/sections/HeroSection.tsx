@@ -1,18 +1,43 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { DEFAULT_SITE_SETTINGS, SiteSettings } from "@/lib/supabase";
 import styles from "./HeroSection.module.css";
 
 export default function HeroSection({ settings = DEFAULT_SITE_SETTINGS }: { settings?: SiteSettings }) {
+  const slides =
+    settings.heroImages && settings.heroImages.length > 0
+      ? settings.heroImages
+      : [settings.heroImage];
+  const intervalMs = Math.max(2, settings.heroSlideIntervalSec || 5) * 1000;
+  const [currentIdx, setCurrentIdx] = useState(0);
+
+  useEffect(() => {
+    if (slides.length <= 1) return;
+    const timer = setInterval(() => {
+      setCurrentIdx((prev) => (prev + 1) % slides.length);
+    }, intervalMs);
+    return () => clearInterval(timer);
+  }, [slides.length, intervalMs]);
+
+  const safeIdx = currentIdx >= slides.length ? 0 : currentIdx;
+
   return (
     <section className={styles.hero}>
-      {/* Background */}
+      {/* Background Slideshow */}
       <div className={styles.bg}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          className={styles.bgImg}
-          src={settings.heroImage}
-          alt=""
-        />
+        <div
+          className={styles.slidesTrack}
+          style={{ transform: `translateX(-${safeIdx * 100}%)` }}
+        >
+          {slides.map((src, i) => (
+            <div key={`${src}-${i}`} className={styles.slide}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img className={styles.bgImg} src={src} alt="" />
+            </div>
+          ))}
+        </div>
         <div className={styles.overlay} />
       </div>
 
@@ -51,6 +76,21 @@ export default function HeroSection({ settings = DEFAULT_SITE_SETTINGS }: { sett
           </div>
         ))}
       </div>
+
+      {/* Slide Indicators */}
+      {slides.length > 1 && (
+        <div className={styles.dots} aria-label="Navigasi slide dokumentasi">
+          {slides.map((_, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => setCurrentIdx(i)}
+              className={`${styles.dot} ${i === safeIdx ? styles.dotActive : ""}`}
+              aria-label={`Slide ${i + 1}`}
+            />
+          ))}
+        </div>
+      )}
     </section>
   );
 }

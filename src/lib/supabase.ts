@@ -638,6 +638,8 @@ export interface SiteSettings {
   heroTitleLine2: string;
   heroTagline: string;
   heroImage: string;
+  heroImages: string[];
+  heroSlideIntervalSec: number;
   stats: SiteStatItem[];
   aboutLogo: string;
   foundedYear: string;
@@ -654,6 +656,8 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   heroTitleLine2: "Penelitian Ilmiah",
   heroTagline: siteConfig.tagline,
   heroImage: "https://kfhptsyexxrlukmonxmm.supabase.co/storage/v1/object/public/images/20251109_100213.jpg",
+  heroImages: ["https://kfhptsyexxrlukmonxmm.supabase.co/storage/v1/object/public/images/20251109_100213.jpg"],
+  heroSlideIntervalSec: 5,
   stats: siteConfig.stats,
   aboutLogo: "https://kfhptsyexxrlukmonxmm.supabase.co/storage/v1/object/public/images/FPPI_LOGI_NO_BG_HD.png",
   foundedYear: siteConfig.foundedYear,
@@ -682,9 +686,19 @@ export async function getSiteSettings(): Promise<SiteSettings> {
     }
 
     const saved = data.data as Partial<SiteSettings>;
+    const fallbackImg = saved.heroImage || DEFAULT_SITE_SETTINGS.heroImage;
+    const savedImages = Array.isArray(saved.heroImages)
+      ? saved.heroImages.filter((u) => typeof u === "string" && u.trim() !== "")
+      : [];
     return {
       ...DEFAULT_SITE_SETTINGS,
       ...saved,
+      heroImage: fallbackImg,
+      heroImages: savedImages.length > 0 ? savedImages : [fallbackImg],
+      heroSlideIntervalSec:
+        typeof saved.heroSlideIntervalSec === "number" && saved.heroSlideIntervalSec >= 2
+          ? saved.heroSlideIntervalSec
+          : DEFAULT_SITE_SETTINGS.heroSlideIntervalSec,
       stats: Array.isArray(saved.stats) && saved.stats.length > 0 ? saved.stats : DEFAULT_SITE_SETTINGS.stats,
     };
   } catch {

@@ -156,6 +156,7 @@ export default function AdminDashboardPage() {
   const [loadingSettings, setLoadingSettings] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [uploadingHeroImg, setUploadingHeroImg] = useState(false);
+  const [manualHeroSlideUrl, setManualHeroSlideUrl] = useState("");
   const [uploadingAboutLogo, setUploadingAboutLogo] = useState(false);
   const [settingsError, setSettingsError] = useState("");
 
@@ -922,11 +923,57 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleHeroSlidesUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    for (const file of files) {
+      if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+        setSettingsError(`File "${file.name}" bukan gambar (JPG/PNG/WebP/GIF).`);
+        e.target.value = "";
+        return;
+      }
+      if (file.size > MAX_IMAGE_SIZE_MB * 1024 * 1024) {
+        setSettingsError(`Ukuran "${file.name}" melebihi ${MAX_IMAGE_SIZE_MB}MB.`);
+        e.target.value = "";
+        return;
+      }
+    }
+
+    setUploadingHeroImg(true);
+    setSettingsError("");
+    try {
+      const urls: string[] = [];
+      for (const file of files) {
+        const publicUrl = await uploadFileToSupabase(file, "images");
+        urls.push(publicUrl);
+      }
+      setSiteSettings((prev) => {
+        const nextSlides = [...(prev.heroImages || []), ...urls];
+        return {
+          ...prev,
+          heroImages: nextSlides,
+          heroImage: nextSlides[0] || prev.heroImage,
+        };
+      });
+    } catch (err: any) {
+      setSettingsError("Gagal upload foto slideshow Hero: " + (err.message || String(err)));
+    } finally {
+      setUploadingHeroImg(false);
+      e.target.value = "";
+    }
+  };
+
   const handleSaveSiteSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     setSettingsError("");
 
-    if (!isValidUrl(siteSettings.heroImage.trim())) {
+    const validSlides = (siteSettings.heroImages || [])
+      .map((u) => u.trim())
+      .filter(Boolean);
+    const primaryHeroImage = validSlides[0] || siteSettings.heroImage.trim();
+
+    if (!isValidUrl(primaryHeroImage)) {
       setSettingsError("URL gambar background Hero tidak valid.");
       return;
     }
@@ -943,7 +990,9 @@ export default function AdminDashboardPage() {
         heroTitleLine1: sanitizeText(siteSettings.heroTitleLine1),
         heroTitleLine2: sanitizeText(siteSettings.heroTitleLine2),
         heroTagline: sanitizeText(siteSettings.heroTagline),
-        heroImage: siteSettings.heroImage.trim(),
+        heroImage: primaryHeroImage,
+        heroImages: validSlides.length > 0 ? validSlides : [primaryHeroImage],
+        heroSlideIntervalSec: Math.max(2, Number(siteSettings.heroSlideIntervalSec) || 5),
         aboutLogo: siteSettings.aboutLogo.trim(),
         foundedYear: sanitizeText(siteSettings.foundedYear),
         ketuaRole: sanitizeText(siteSettings.ketuaRole),
@@ -1614,41 +1663,154 @@ export default function AdminDashboardPage() {
                     />
                   </div>
 
-                  <div className={styles.inputGroup}>
-                    <label className={styles.label}>Foto Background Hero (URL atau Upload)</label>
-                    <input
-                      type="text"
-                      className={styles.input}
-                      value={siteSettings.heroImage}
-                      onChange={(e) => setSiteSettings({ ...siteSettings, heroImage: e.target.value })}
-                    />
-                    <div style={{ marginTop: 8 }}>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className={styles.input}
-                        onChange={(e) => handleSiteImageUpload(e, "heroImage")}
-                      />
-                      {uploadingHeroImg && (
-                        <p style={{ color: "#38bdf8", fontSize: "0.85rem", marginTop: 4 }}>
-                          ⏳ Mengunggah foto background Hero...
-                        </p>
-                      )}
+                  <div
+                    className={styles.inputGroup}
+                    style={{
+                      background: "rgba(56, 189, 248, 0.05)",
+                      padding: 14,
+                      borderRadius: 12,
+                      border: "1px solid rgba(56, 189, 248, 0.2)",
+                    }}
+                  >
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 10 }}>
+                      <label className={styles.label} style={{ color: "#38bdf8", marginBottom: 0 }}>
+                        🎞️ Slideshow Background Dokumentasi Hero ({siteSettings.heroImages?.length || 0} Foto)
+                      </label>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{ fontSize: "0.8rem", color: "#94a3b8" }}>Geser tiap (detik):</span>
+                        <input
+                          type="number"
+                          min={2}
+                          max={30}
+                          className={styles.input}
+                          style={{ width: 72, padding: "6px 10px" }}
+                          value={siteSettings.heroSlideIntervalSec ?? 5}
+                          onChange={(e) =>
+                            setSiteSettings({
+                              ...siteSettings,
+                              heroSlideIntervalSec: Math.max(2, Number(e.target.value) || 5),
+                            })
+                          }
+                        />
+                      </div>
                     </div>
-                    {siteSettings.heroImage && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={siteSettings.heroImage}
-                        alt="Preview Hero"
-                        style={{
-                          marginTop: 10,
-                          width: "100%",
-                          maxHeight: 180,
-                          objectFit: "cover",
-                          borderRadius: 10,
-                          border: "1px solid rgba(255,255,255,0.12)",
-                        }}
+
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className={styles.input}
+                      onChange={handleHeroSlidesUpload}
+                    />
+                    {uploadingHeroImg && (
+                      <p style={{ color: "#38bdf8", fontSize: "0.85rem", marginTop: 6 }}>
+                        ⏳ Mengunggah foto slideshow Hero ke bucket &apos;images&apos;...
+                      </p>
+                    )}
+
+                    <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        placeholder="Atau tempel URL foto dokumentasi..."
+                        value={manualHeroSlideUrl}
+                        onChange={(e) => setManualHeroSlideUrl(e.target.value)}
                       />
+                      <button
+                        type="button"
+                        className={styles.outlineBtn}
+                        onClick={() => {
+                          const trimmed = manualHeroSlideUrl.trim();
+                          if (!trimmed) return;
+                          if (!isValidUrl(trimmed)) {
+                            setSettingsError("URL foto slideshow tidak valid.");
+                            return;
+                          }
+                          setSiteSettings((prev) => {
+                            const nextSlides = [...(prev.heroImages || []), trimmed];
+                            return {
+                              ...prev,
+                              heroImages: nextSlides,
+                              heroImage: nextSlides[0] || prev.heroImage,
+                            };
+                          });
+                          setManualHeroSlideUrl("");
+                        }}
+                      >
+                        + Tambah
+                      </button>
+                    </div>
+
+                    {siteSettings.heroImages && siteSettings.heroImages.length > 0 && (
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))",
+                          gap: 10,
+                          marginTop: 12,
+                        }}
+                      >
+                        {siteSettings.heroImages.map((fotoUrl, i) => (
+                          <div key={i} style={{ position: "relative" }}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={fotoUrl}
+                              alt={`Slide Hero ${i + 1}`}
+                              style={{
+                                width: "100%",
+                                height: 76,
+                                objectFit: "cover",
+                                borderRadius: 8,
+                                border: "1px solid rgba(255,255,255,0.15)",
+                              }}
+                            />
+                            <span
+                              style={{
+                                position: "absolute",
+                                bottom: 4,
+                                left: 4,
+                                background: "rgba(0,0,0,0.65)",
+                                color: "#fff",
+                                fontSize: 10,
+                                padding: "2px 6px",
+                                borderRadius: 4,
+                              }}
+                            >
+                              #{i + 1}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSiteSettings((prev) => {
+                                  const nextSlides = (prev.heroImages || []).filter((_, idx) => idx !== i);
+                                  return {
+                                    ...prev,
+                                    heroImages: nextSlides,
+                                    heroImage: nextSlides[0] || DEFAULT_SITE_SETTINGS.heroImage,
+                                  };
+                                })
+                              }
+                              title="Hapus foto slide ini"
+                              style={{
+                                position: "absolute",
+                                top: 4,
+                                right: 4,
+                                background: "rgba(239, 68, 68, 0.9)",
+                                color: "#fff",
+                                border: "none",
+                                borderRadius: "50%",
+                                width: 20,
+                                height: 20,
+                                fontSize: 12,
+                                cursor: "pointer",
+                                lineHeight: "20px",
+                              }}
+                            >
+                              ×
+                            </button>
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </div>
 
