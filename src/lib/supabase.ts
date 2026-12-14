@@ -151,119 +151,52 @@ function buildBeritaPayload(
   }
 }
 
+async function adminApiCall<T = any>(
+  action: string,
+  params?: { id?: number | string; payload?: any }
+): Promise<T> {
+  const res = await fetch("/api/admin/data", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action, ...params }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body?.error || `Operasi admin gagal (HTTP ${res.status})`);
+  }
+  return body.data as T;
+}
+
 /**
- * Tambah berita / dokumen jurnal baru ke Supabase.
- * Auto-deteksi skema kolom Indonesia vs Inggris.
+ * Tambah berita / dokumen jurnal baru ke Supabase melalui server API terautentikasi.
  */
 export async function createBerita(item: Omit<BeritaItem, "id">) {
-  if (!supabase) {
-    throw new Error("Supabase client belum terkonfigurasi di env.");
-  }
   const schema = await detectBeritaSchema();
   const payload = buildBeritaPayload(schema, item);
-  const { data, error } = await supabase.from("berita").insert([payload]).select();
-  if (error) {
-    // Jika schema cache salah, coba skema sebaliknya
-    _beritaSchemaCache = schema === "indonesia" ? "english" : "indonesia";
-    const retryPayload = buildBeritaPayload(_beritaSchemaCache, item);
-    const retry = await supabase.from("berita").insert([retryPayload]).select();
-    if (retry.error) {
-      _beritaSchemaCache = null; // reset cache agar deteksi ulang
-      throw retry.error;
-    }
-    return retry.data;
-  }
-  return data;
+  return adminApiCall("createBerita", { payload });
 }
 
 /**
- * Update berita / dokumen jurnal di Supabase.
- * Auto-deteksi skema kolom Indonesia vs Inggris.
+ * Update berita / dokumen jurnal di Supabase melalui server API terautentikasi.
  */
 export async function updateBerita(id: number | string, item: Partial<BeritaItem>) {
-  if (!supabase) {
-    throw new Error("Supabase client belum terkonfigurasi di env.");
-  }
   const schema = await detectBeritaSchema();
   const payload = buildBeritaPayload(schema, item);
-
-  const { data, error } = await supabase
-    .from("berita")
-    .update(payload)
-    .eq("id", id)
-    .select();
-
-  if (error) {
-    // Jika schema cache salah, coba skema sebaliknya
-    _beritaSchemaCache = schema === "indonesia" ? "english" : "indonesia";
-    const retryPayload = buildBeritaPayload(_beritaSchemaCache, item);
-    const retry = await supabase
-      .from("berita")
-      .update(retryPayload)
-      .eq("id", id)
-      .select();
-    if (retry.error) {
-      _beritaSchemaCache = null;
-      throw retry.error;
-    }
-    return retry.data;
-  }
-  return data;
+  return adminApiCall("updateBerita", { id, payload });
 }
 
 /**
- * Hapus berita / dokumen jurnal dari Supabase.
+ * Hapus berita / dokumen jurnal dari Supabase melalui server API terautentikasi.
  */
 export async function deleteBerita(id: number | string) {
-  if (!supabase) {
-    throw new Error("Supabase client belum terkonfigurasi di env.");
-  }
-  const { data, error } = await supabase.from("berita").delete().eq("id", id);
-  if (error) throw error;
-  return data;
+  return adminApiCall("deleteBerita", { id });
 }
 
 /**
- * Impor data awal berita bawaan (config.ts) ke Supabase.
- * Auto-deteksi skema kolom Indonesia vs Inggris.
+ * Impor data awal berita bawaan (config.ts) ke Supabase melalui server API terautentikasi.
  */
 export async function seedBeritaLocalData() {
-  if (!supabase) {
-    throw new Error("Supabase client belum terkonfigurasi di env.");
-  }
-  const schema = await detectBeritaSchema();
-  const itemsToInsert = beritaData.map((b) =>
-    buildBeritaPayload(schema, {
-      title: b.title,
-      category: b.category,
-      date: b.date,
-      image: b.image,
-      slug: b.slug,
-      pdf_url: (b as any).pdfUrl || undefined,
-    })
-  );
-  const { data, error } = await supabase.from("berita").insert(itemsToInsert).select();
-  if (error) {
-    // Balik skema dan coba lagi
-    _beritaSchemaCache = schema === "indonesia" ? "english" : "indonesia";
-    const fallbackItems = beritaData.map((b) =>
-      buildBeritaPayload(_beritaSchemaCache!, {
-        title: b.title,
-        category: b.category,
-        date: b.date,
-        image: b.image,
-        slug: b.slug,
-        pdf_url: (b as any).pdfUrl || undefined,
-      })
-    );
-    const retry = await supabase.from("berita").insert(fallbackItems).select();
-    if (retry.error) {
-      _beritaSchemaCache = null;
-      throw retry.error;
-    }
-    return retry.data;
-  }
-  return data;
+  return adminApiCall("seedBerita");
 }
 
 /**
@@ -350,43 +283,31 @@ export async function getAllAnggota(): Promise<AnggotaItem[]> {
 }
 
 /**
- * Tambah anggota baru ke Supabase.
+ * Tambah anggota baru ke Supabase melalui server API terautentikasi.
  */
 export async function createAnggota(item: Omit<AnggotaItem, "id">) {
-  if (!supabase) {
-    throw new Error("Supabase client belum terkonfigurasi di env.");
-  }
-  const { data, error } = await supabase.from("anggota").insert([item]).select();
-  if (error) throw error;
-  return data;
+  return adminApiCall("createAnggota", { payload: item });
 }
 
 /**
- * Update data / foto anggota di Supabase.
+ * Update data / foto anggota di Supabase melalui server API terautentikasi.
  */
 export async function updateAnggota(id: number | string, item: Partial<AnggotaItem>) {
-  if (!supabase) {
-    throw new Error("Supabase client belum terkonfigurasi di env.");
-  }
-  const { data, error } = await supabase
-    .from("anggota")
-    .update(item)
-    .eq("id", id)
-    .select();
-  if (error) throw error;
-  return data;
+  return adminApiCall("updateAnggota", { id, payload: item });
 }
 
 /**
- * Hapus anggota dari Supabase.
+ * Hapus anggota dari Supabase melalui server API terautentikasi.
  */
 export async function deleteAnggota(id: number | string) {
-  if (!supabase) {
-    throw new Error("Supabase client belum terkonfigurasi di env.");
-  }
-  const { data, error } = await supabase.from("anggota").delete().eq("id", id);
-  if (error) throw error;
-  return data;
+  return adminApiCall("deleteAnggota", { id });
+}
+
+/**
+ * Impor data awal anggota bawaan (config.ts) ke Supabase melalui server API terautentikasi.
+ */
+export async function seedAnggotaLocalData() {
+  return adminApiCall("seedAnggota");
 }
 
 /**
@@ -541,12 +462,9 @@ export async function getProgramBySlug(slug: string): Promise<ProgramItem | null
 }
 
 /**
- * Tambah program & dokumentasi event baru ke Supabase.
+ * Tambah program & dokumentasi event baru ke Supabase melalui server API terautentikasi.
  */
 export async function createProgram(item: Omit<ProgramItem, "id">) {
-  if (!supabase) {
-    throw new Error("Supabase client belum terkonfigurasi di env.");
-  }
   const payload = {
     slug: item.slug,
     judul: item.judul,
@@ -558,18 +476,13 @@ export async function createProgram(item: Omit<ProgramItem, "id">) {
     galeri: item.galeri || [],
     tim_pelaksana: item.timPelaksana || [],
   };
-  const { data, error } = await supabase.from("program").insert([payload]).select();
-  if (error) throw error;
-  return data;
+  return adminApiCall("createProgram", { payload });
 }
 
 /**
- * Update program & dokumentasi event di Supabase.
+ * Update program & dokumentasi event di Supabase melalui server API terautentikasi.
  */
 export async function updateProgram(id: number | string, item: Partial<ProgramItem>) {
-  if (!supabase) {
-    throw new Error("Supabase client belum terkonfigurasi di env.");
-  }
   const payload: Record<string, any> = {};
   if (item.slug !== undefined) payload.slug = item.slug;
   if (item.judul !== undefined) payload.judul = item.judul;
@@ -581,48 +494,21 @@ export async function updateProgram(id: number | string, item: Partial<ProgramIt
   if (item.galeri !== undefined) payload.galeri = item.galeri;
   if (item.timPelaksana !== undefined) payload.tim_pelaksana = item.timPelaksana;
 
-  const { data, error } = await supabase
-    .from("program")
-    .update(payload)
-    .eq("id", id)
-    .select();
-  if (error) throw error;
-  return data;
+  return adminApiCall("updateProgram", { id, payload });
 }
 
 /**
- * Hapus program & dokumentasi event dari Supabase.
+ * Hapus program & dokumentasi event dari Supabase melalui server API terautentikasi.
  */
 export async function deleteProgram(id: number | string) {
-  if (!supabase) {
-    throw new Error("Supabase client belum terkonfigurasi di env.");
-  }
-  const { data, error } = await supabase.from("program").delete().eq("id", id);
-  if (error) throw error;
-  return data;
+  return adminApiCall("deleteProgram", { id });
 }
 
 /**
- * Impor data awal program bawaan (config.ts) ke Supabase.
+ * Impor data awal program bawaan (config.ts) ke Supabase melalui server API terautentikasi.
  */
 export async function seedProgramLocalData() {
-  if (!supabase) {
-    throw new Error("Supabase client belum terkonfigurasi di env.");
-  }
-  const itemsToInsert = programData.map((p) => ({
-    slug: p.slug,
-    judul: p.judul,
-    kategori: p.kategori,
-    status: p.status,
-    tanggal: p.tanggal,
-    deskripsi: p.deskripsi,
-    image: p.image,
-    galeri: [],
-    tim_pelaksana: p.timPelaksana || [],
-  }));
-  const { data, error } = await supabase.from("program").insert(itemsToInsert).select();
-  if (error) throw error;
-  return data;
+  return adminApiCall("seedProgram");
 }
 
 // ==========================================
@@ -711,25 +597,10 @@ export async function getSiteSettings(): Promise<SiteSettings> {
 }
 
 /**
- * Menyimpan pengaturan tampilan Beranda ke Supabase tabel 'site_settings'.
+ * Menyimpan pengaturan tampilan Beranda ke Supabase tabel 'site_settings' melalui server API terautentikasi.
  */
 export async function saveSiteSettings(settings: SiteSettings) {
-  if (!supabase) {
-    throw new Error("Supabase client belum terkonfigurasi di env.");
-  }
-  const { data, error } = await supabase
-    .from("site_settings")
-    .upsert(
-      {
-        id: "main",
-        data: settings,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "id" }
-    )
-    .select();
-  if (error) throw error;
-  return data;
+  return adminApiCall("saveSiteSettings", { payload: settings });
 }
 
 

@@ -1,58 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
-import crypto from "crypto";
-
-const COOKIE_NAME = "fppi_admin_session";
-const SESSION_MAX_AGE_SEC = 8 * 60 * 60; // 8 jam
+import {
+  ADMIN_COOKIE_NAME,
+  ADMIN_SESSION_MAX_AGE_SEC,
+  getAdminPin,
+  safeComparePin,
+  signAdminToken,
+  verifyAdminRequest,
+} from "@/lib/adminSession";
 
 // Rate limiter sederhana di memori server per IP
 const attemptStore = new Map<string, { count: number; lockedUntil: number | null }>();
 
-function getAdminPin(): string {
-  return process.env.ADMIN_PIN || process.env.NEXT_PUBLIC_ADMIN_PIN || "";
-}
-
-function getSigningSecret(): string {
-  return process.env.ADMIN_SESSION_SECRET || getAdminPin() || "fppi_fallback_secret";
-}
-
-function signToken(expiresAt: number): string {
-  const payload = String(expiresAt);
-  const sig = crypto
-    .createHmac("sha256", getSigningSecret())
-    .update(payload)
-    .digest("hex");
-  return `${payload}.${sig}`;
-}
-
-function verifyToken(token: string | undefined): boolean {
-  if (!token) return false;
-  const parts = token.split(".");
-  if (parts.length !== 2) return false;
-  const [payload, sig] = parts;
-  const expiresAt = Number(payload);
-  if (!Number.isFinite(expiresAt) || Date.now() > expiresAt) return false;
-
-  const expectedSig = crypto
-    .createHmac("sha256", getSigningSecret())
-    .update(payload)
-    .digest("hex");
-
-  const sigBuf = Buffer.from(sig);
-  const expectedBuf = Buffer.from(expectedSig);
-  if (sigBuf.length !== expectedBuf.length) return false;
-  return crypto.timingSafeEqual(sigBuf, expectedBuf);
-}
-
-function safeCompare(a: string, b: string): boolean {
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
-}
-
 export async function GET(req: NextRequest) {
-  const token = req.cookies.get(COOKIE_NAME)?.value;
-  const authenticated = verifyToken(token);
+  const authenticated = verifyAdminRequest(req);
   return NextResponse.json({ authenticated });
 }
 
@@ -87,7 +47,7 @@ export async function POST(req: NextRequest) {
   }
 
   const pin = typeof body.pin === "string" ? body.pin : "";
-  if (!safeCompare(pin, configuredPin)) {
+  if (!safeComparePin(pin, configuredPin)) {
     const newCount = record.count + 1;
     if (newCount >= 5) {
       attemptStore.set(ip, { count: newCount, lockedUntil: Date.now() + 30_000 });
@@ -105,22 +65,22 @@ export async function POST(req: NextRequest) {
 
   // Login berhasil — reset rate limit & terbitkan cookie HttpOnly
   attemptStore.delete(ip);
-  const expiresAt = Date.now() + SESSION_MAX_AGE_SEC * 1000;
-  const token = signToken(expiresAt);
+  const expiresAt = Date.now() + ADMIN_SESSION_MAX_AGE_SEC * 1000;
+  const token = signAdminToken(expiresAt);
 
   const res = NextResponse.json({ authenticated: true });
-  res.cookies.set(COOKIE_NAME, token, {
+  res.cookies.set(ADMIN_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
     path: "/",
-    maxAge: SESSION_MAX_AGE_SEC,
+    maxAge: ADMIN_SESSION_MAX_AGE_SEC,
   });
   return res;
 }
 
 export async function DELETE() {
   const res = NextResponse.json({ authenticated: false });
-  res.cookies.delete(COOKIE_NAME);
+  res.cookies.delete(ADMIN_COOKIE_NAME);
   return res;
 }

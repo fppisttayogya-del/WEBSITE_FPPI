@@ -5,6 +5,7 @@
 export function isValidHttpOrRelativeUrl(url: string): boolean {
   if (!url) return false;
   const trimmed = url.trim();
+  if (/[\r\n\t\0]/.test(trimmed)) return false;
   if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return true;
   try {
     const parsed = new URL(trimmed);

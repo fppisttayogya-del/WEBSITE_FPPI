@@ -8,6 +8,7 @@ import {
   createAnggota,
   updateAnggota,
   deleteAnggota,
+  seedAnggotaLocalData,
   AnggotaItem,
   getBeritaList,
   createBerita,
@@ -415,21 +416,7 @@ export default function AdminDashboardPage() {
 
     setSeedingAnggota(true);
     try {
-      const itemsToInsert: Omit<AnggotaItem, "id">[] = [];
-      divisiData.forEach((div) => {
-        div.anggota.forEach((a) => {
-          itemsToInsert.push({
-            divisi_id: div.id,
-            nama: a.nama,
-            jabatan: a.jabatan,
-            foto: a.foto,
-          });
-        });
-      });
-
-      const { error } = await supabase.from("anggota").insert(itemsToInsert);
-      if (error) throw error;
-
+      await seedAnggotaLocalData();
       showToast("Berhasil mengimpor seluruh data anggota ke Supabase!");
       await loadDataAnggota();
     } catch (err: any) {
@@ -979,6 +966,14 @@ export default function AdminDashboardPage() {
     }
     if (!isValidUrl(siteSettings.aboutLogo.trim())) {
       setSettingsError("URL logo About tidak valid.");
+      return;
+    }
+    if (siteSettings.contactInstagramUrl.trim() && !isValidUrl(siteSettings.contactInstagramUrl.trim())) {
+      setSettingsError("URL Instagram tidak valid.");
+      return;
+    }
+    if (siteSettings.contactLogo?.trim() && !isValidUrl(siteSettings.contactLogo.trim())) {
+      setSettingsError("URL logo Kontak tidak valid.");
       return;
     }
 
