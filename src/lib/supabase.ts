@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { beritaData, Berita, divisiData, programData } from "./config";
+import { beritaData, Berita, divisiData, programData, siteConfig, ketuaData, contactData } from "./config";
 
 const rawUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
 const supabaseUrl = rawUrl.replace(/\/rest\/v1\/?$/, "").replace(/\/$/, "");
@@ -619,6 +619,97 @@ export async function seedProgramLocalData() {
     tim_pelaksana: p.timPelaksana || [],
   }));
   const { data, error } = await supabase.from("program").insert(itemsToInsert).select();
+  if (error) throw error;
+  return data;
+}
+
+// ==========================================
+// PENGATURAN TAMPILAN BERANDA (SITE SETTINGS)
+// ==========================================
+
+export interface SiteStatItem {
+  number: string;
+  label: string;
+}
+
+export interface SiteSettings {
+  heroBadge: string;
+  heroTitleLine1: string;
+  heroTitleLine2: string;
+  heroTagline: string;
+  heroImage: string;
+  stats: SiteStatItem[];
+  aboutLogo: string;
+  foundedYear: string;
+  ketuaRole: string;
+  ketuaDescription: string;
+  contactEmail: string;
+  contactInstagram: string;
+  contactInstagramUrl: string;
+}
+
+export const DEFAULT_SITE_SETTINGS: SiteSettings = {
+  heroBadge: "Unit Kegiatan Mahasiswa Resmi",
+  heroTitleLine1: "Forum Penalaran",
+  heroTitleLine2: "Penelitian Ilmiah",
+  heroTagline: siteConfig.tagline,
+  heroImage: "https://kfhptsyexxrlukmonxmm.supabase.co/storage/v1/object/public/images/20251109_100213.jpg",
+  stats: siteConfig.stats,
+  aboutLogo: "https://kfhptsyexxrlukmonxmm.supabase.co/storage/v1/object/public/images/FPPI_LOGI_NO_BG_HD.png",
+  foundedYear: siteConfig.foundedYear,
+  ketuaRole: ketuaData.role,
+  ketuaDescription: ketuaData.description,
+  contactEmail: contactData.email,
+  contactInstagram: "@fppi_itda",
+  contactInstagramUrl: "https://www.instagram.com/fppi_itda/",
+};
+
+/**
+ * Mengambil pengaturan tampilan Beranda dari Supabase tabel 'site_settings' (fallback ke default).
+ */
+export async function getSiteSettings(): Promise<SiteSettings> {
+  if (!supabase) return DEFAULT_SITE_SETTINGS;
+
+  try {
+    const { data, error } = await supabase
+      .from("site_settings")
+      .select("data")
+      .eq("id", "main")
+      .single();
+
+    if (error || !data?.data) {
+      return DEFAULT_SITE_SETTINGS;
+    }
+
+    const saved = data.data as Partial<SiteSettings>;
+    return {
+      ...DEFAULT_SITE_SETTINGS,
+      ...saved,
+      stats: Array.isArray(saved.stats) && saved.stats.length > 0 ? saved.stats : DEFAULT_SITE_SETTINGS.stats,
+    };
+  } catch {
+    return DEFAULT_SITE_SETTINGS;
+  }
+}
+
+/**
+ * Menyimpan pengaturan tampilan Beranda ke Supabase tabel 'site_settings'.
+ */
+export async function saveSiteSettings(settings: SiteSettings) {
+  if (!supabase) {
+    throw new Error("Supabase client belum terkonfigurasi di env.");
+  }
+  const { data, error } = await supabase
+    .from("site_settings")
+    .upsert(
+      {
+        id: "main",
+        data: settings,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" }
+    )
+    .select();
   if (error) throw error;
   return data;
 }

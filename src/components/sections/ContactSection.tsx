@@ -1,24 +1,23 @@
-import { contactData } from "@/lib/config";
+import { DEFAULT_SITE_SETTINGS, SiteSettings } from "@/lib/supabase";
 import styles from "./ContactSection.module.css";
 
-const contactItems = [
-  {
-    icon: "✉️",
-    label: "Email Resmi",
-    value: contactData.email,
-    href: `mailto:${contactData.email}`,
-    external: false,
-  },
-  {
-    icon: "📷",
-    label: "Instagram Organisasi",
-    value: "@fppi_itda",
-    href: `https://www.instagram.com/fppi_itda/`,
-    external: true,
-  },
-];
-
-export default function ContactSection() {
+export default function ContactSection({ settings = DEFAULT_SITE_SETTINGS }: { settings?: SiteSettings }) {
+  const contactItems = [
+    {
+      icon: "✉️",
+      label: "Email Resmi",
+      value: settings.contactEmail,
+      href: `mailto:${settings.contactEmail}`,
+      external: false,
+    },
+    {
+      icon: "📷",
+      label: "Instagram Organisasi",
+      value: settings.contactInstagram,
+      href: settings.contactInstagramUrl,
+      external: true,
+    },
+  ];
   return (
     <section className={styles.section}>
       <div className={styles.center}>

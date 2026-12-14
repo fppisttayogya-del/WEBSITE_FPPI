@@ -21,6 +21,10 @@ import {
   deleteProgram,
   seedProgramLocalData,
   ProgramItem,
+  getSiteSettings,
+  saveSiteSettings,
+  DEFAULT_SITE_SETTINGS,
+  SiteSettings,
   uploadFileToSupabase,
   supabase,
 } from "@/lib/supabase";
@@ -65,8 +69,8 @@ export default function AdminDashboardPage() {
   const [authError, setAuthError] = useState("");
   const [loggingIn, setLoggingIn] = useState(false);
 
-  // Tab Utama Admin: 'anggota' vs 'berita' vs 'program'
-  const [activeSection, setActiveSection] = useState<"anggota" | "berita" | "program">("berita");
+  // Tab Utama Admin: 'anggota' vs 'berita' vs 'program' vs 'beranda'
+  const [activeSection, setActiveSection] = useState<"anggota" | "berita" | "program" | "beranda">("berita");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -145,6 +149,16 @@ export default function AdminDashboardPage() {
   const [programFormError, setProgramFormError] = useState("");
   const [seedingProgram, setSeedingProgram] = useState(false);
 
+  // ==========================================
+  // STATE PENGATURAN TAMPILAN BERANDA
+  // ==========================================
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+  const [loadingSettings, setLoadingSettings] = useState(false);
+  const [savingSettings, setSavingSettings] = useState(false);
+  const [uploadingHeroImg, setUploadingHeroImg] = useState(false);
+  const [uploadingAboutLogo, setUploadingAboutLogo] = useState(false);
+  const [settingsError, setSettingsError] = useState("");
+
   // Check stored server-side HttpOnly session
   useEffect(() => {
     // Hapus sisa token lama di localStorage jika ada
@@ -203,11 +217,24 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const loadSiteSettings = async () => {
+    setLoadingSettings(true);
+    try {
+      const res = await getSiteSettings();
+      setSiteSettings(res);
+    } catch (err) {
+      console.error("Gagal mengambil pengaturan beranda:", err);
+    } finally {
+      setLoadingSettings(false);
+    }
+  };
+
   useEffect(() => {
     if (isAuthenticated) {
       loadDataAnggota();
       loadDataBerita();
       loadDataProgram();
+      loadSiteSettings();
     }
   }, [isAuthenticated]);
 
@@ -860,6 +887,79 @@ export default function AdminDashboardPage() {
     }
   };
 
+  // ==========================================
+  // HANDLERS PENGATURAN TAMPILAN BERANDA
+  // ==========================================
+  const handleSiteImageUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    field: "heroImage" | "aboutLogo"
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      setSettingsError("Format gambar tidak didukung. Gunakan JPG, PNG, WebP, atau GIF.");
+      e.target.value = "";
+      return;
+    }
+    if (file.size > MAX_IMAGE_SIZE_MB * 1024 * 1024) {
+      setSettingsError(`Ukuran gambar maksimal ${MAX_IMAGE_SIZE_MB}MB.`);
+      e.target.value = "";
+      return;
+    }
+
+    const setUploading = field === "heroImage" ? setUploadingHeroImg : setUploadingAboutLogo;
+    setUploading(true);
+    setSettingsError("");
+    try {
+      const publicUrl = await uploadFileToSupabase(file, "images");
+      setSiteSettings((prev) => ({ ...prev, [field]: publicUrl }));
+    } catch (err: any) {
+      setSettingsError("Gagal upload gambar: " + (err.message || String(err)));
+    } finally {
+      setUploading(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleSaveSiteSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSettingsError("");
+
+    if (!isValidUrl(siteSettings.heroImage.trim())) {
+      setSettingsError("URL gambar background Hero tidak valid.");
+      return;
+    }
+    if (!isValidUrl(siteSettings.aboutLogo.trim())) {
+      setSettingsError("URL logo About tidak valid.");
+      return;
+    }
+
+    setSavingSettings(true);
+    try {
+      await saveSiteSettings({
+        ...siteSettings,
+        heroBadge: sanitizeText(siteSettings.heroBadge),
+        heroTitleLine1: sanitizeText(siteSettings.heroTitleLine1),
+        heroTitleLine2: sanitizeText(siteSettings.heroTitleLine2),
+        heroTagline: sanitizeText(siteSettings.heroTagline),
+        heroImage: siteSettings.heroImage.trim(),
+        aboutLogo: siteSettings.aboutLogo.trim(),
+        foundedYear: sanitizeText(siteSettings.foundedYear),
+        ketuaRole: sanitizeText(siteSettings.ketuaRole),
+        ketuaDescription: sanitizeText(siteSettings.ketuaDescription),
+        contactEmail: sanitizeText(siteSettings.contactEmail),
+        contactInstagram: sanitizeText(siteSettings.contactInstagram),
+        contactInstagramUrl: siteSettings.contactInstagramUrl.trim(),
+      });
+      showToast("Tampilan Beranda berhasil diperbarui!");
+    } catch (err: any) {
+      setSettingsError("Gagal menyimpan ke Supabase: " + (err.message || String(err)));
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
   // Filter List Anggota
   const filteredAnggotaList =
     selectedDivisi === "semua"
@@ -992,6 +1092,12 @@ export default function AdminDashboardPage() {
             onClick={() => setActiveSection("anggota")}
           >
             👥 Kelola Anggota ({anggotaList.length})
+          </button>
+          <button
+            className={`${styles.sectionNavBtn} ${activeSection === "beranda" ? styles.sectionNavBtnActive : ""}`}
+            onClick={() => setActiveSection("beranda")}
+          >
+            🏠 Tampilan Beranda
           </button>
         </div>
 
@@ -1411,6 +1517,309 @@ export default function AdminDashboardPage() {
                   );
                 })}
               </div>
+            )}
+          </div>
+        )}
+        {/* ======================================================== */}
+        {/* SECTION 4: PENGATURAN TAMPILAN BERANDA */}
+        {/* ======================================================== */}
+        {activeSection === "beranda" && (
+          <div>
+            <div className={styles.topControls}>
+              <div>
+                <h2 style={{ fontSize: "1.5rem", fontWeight: 700, marginBottom: 4 }}>
+                  Pengaturan Tampilan Depan (Beranda)
+                </h2>
+                <p style={{ color: "#94a3b8", fontSize: "0.9rem" }}>
+                  Ubah foto background Hero, judul utama, angka statistik, logo About, sambutan ketua, dan kontak di halaman utama.
+                </p>
+              </div>
+              <button
+                type="button"
+                className={styles.outlineBtn}
+                onClick={() => {
+                  if (confirm("Kembalikan isi form ke pengaturan default?")) {
+                    setSiteSettings(DEFAULT_SITE_SETTINGS);
+                  }
+                }}
+              >
+                ↺ Reset Form Default
+              </button>
+            </div>
+
+            {loadingSettings ? (
+              <div style={{ textAlign: "center", padding: "60px 0", color: "#94a3b8" }}>
+                Memuat pengaturan beranda...
+              </div>
+            ) : (
+              <form
+                onSubmit={handleSaveSiteSettings}
+                style={{
+                  display: "grid",
+                  gap: 24,
+                  maxWidth: 920,
+                }}
+              >
+                {/* CARD 1: HERO SECTION */}
+                <div
+                  style={{
+                    background: "rgba(15, 23, 42, 0.75)",
+                    border: "1px solid rgba(255,255,255,0.1)",
+                    borderRadius: 16,
+                    padding: 24,
+                  }}
+                >
+                  <h3 style={{ fontSize: "1.1rem", fontWeight: 700, marginBottom: 16 }}>
+                    ✨ Bagian Hero (Banner Utama)
+                  </h3>
+
+                  <div className={styles.inputGroup}>
+                    <label className={styles.label}>Badge Atas</label>
+                    <input
+                      type="text"
+                      className={styles.input}
+                      value={siteSettings.heroBadge}
+                      onChange={(e) => setSiteSettings({ ...siteSettings, heroBadge: e.target.value })}
+                    />
+                  </div>
+
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                    <div className={styles.inputGroup}>
+                      <label className={styles.label}>Judul Utama Baris 1 (Putih)</label>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        value={siteSettings.heroTitleLine1}
+                        onChange={(e) => setSiteSettings({ ...siteSettings, heroTitleLine1: e.target.value })}
+                      />
+                    </div>
+                    <div className={styles.inputGroup}>
+                      <label className={styles.label}>Judul Utama Baris 2 (Biru)</label>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        value={siteSettings.heroTitleLine2}
+                        onChange={(e) => setSiteSettings({ ...siteSettings, heroTitleLine2: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  <div className={styles.inputGroup}>
+                    <label className={styles.label}>Subjudul / Tagline Hero</label>
+                    <textarea
+                      className={styles.input}
+                      rows={2}
+                      value={siteSettings.heroTagline}
+                      onChange={(e) => setSiteSettings({ ...siteSettings, heroTagline: e.target.value })}
+                    />
+                  </div>
+
+                  <div className={styles.inputGroup}>
+                    <label className={styles.label}>Foto Background Hero (URL atau Upload)</label>
+                    <input
+                      type="text"
+                      className={styles.input}
+                      value={siteSettings.heroImage}
+                      onChange={(e) => setSiteSettings({ ...siteSettings, heroImage: e.target.value })}
+                    />
+                    <div style={{ marginTop: 8 }}>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className={styles.input}
+                        onChange={(e) => handleSiteImageUpload(e, "heroImage")}
+                      />
+                      {uploadingHeroImg && (
+                        <p style={{ color: "#38bdf8", fontSize: "0.85rem", marginTop: 4 }}>
+                          ⏳ Mengunggah foto background Hero...
+                        </p>
+                      )}
+                    </div>
+                    {siteSettings.heroImage && (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={siteSettings.heroImage}
+                        alt="Preview Hero"
+                        style={{
+                          marginTop: 10,
+                          width: "100%",
+                          maxHeight: 180,
+                          objectFit: "cover",
+                          borderRadius: 10,
+                          border: "1px solid rgba(255,255,255,0.12)",
+                        }}
+                      />
+                    )}
+                  </div>
+
+                  <div>
+                    <label className={styles.label}>Angka Statistik Hero (4 Kolom)</label>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 12 }}>
+                      {siteSettings.stats.map((st, idx) => (
+                        <div
+                          key={idx}
+                          style={{
+                            padding: 12,
+                            borderRadius: 10,
+                            background: "rgba(255,255,255,0.03)",
+                            border: "1px solid rgba(255,255,255,0.08)",
+                          }}
+                        >
+                          <input
+                            type="text"
+                            className={styles.input}
+                            style={{ marginBottom: 8 }}
+                            placeholder="Angka (mis: 15)"
+                            value={st.number}
+                            onChange={(e) => {
+                              const next = [...siteSettings.stats];
+                              next[idx] = { ...next[idx], number: e.target.value };
+                              setSiteSettings({ ...siteSettings, stats: next });
+                            }}
+                          />
+                          <input
+                            type="text"
+                            className={styles.input}
+                            placeholder="Label (mis: Anggota Aktif)"
+                            value={st.label}
+                            onChange={(e) => {
+                              const next = [...siteSettings.stats];
+                              next[idx] = { ...next[idx], label: e.target.value };
+                              setSiteSettings({ ...siteSettings, stats: next });
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* CARD 2: ABOUT & KETUA */}
+                <div
+                  style={{
+                    background: "rgba(15, 23, 42, 0.75)",
+                    border: "1px solid rgba(255,255,255,0.1)",
+                    borderRadius: 16,
+                    padding: 24,
+                  }}
+                >
+                  <h3 style={{ fontSize: "1.1rem", fontWeight: 700, marginBottom: 16 }}>
+                    🏛️ Tentang Kami &amp; Sambutan Ketua
+                  </h3>
+
+                  <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 12 }}>
+                    <div className={styles.inputGroup}>
+                      <label className={styles.label}>Logo / Gambar About (URL atau Upload)</label>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        value={siteSettings.aboutLogo}
+                        onChange={(e) => setSiteSettings({ ...siteSettings, aboutLogo: e.target.value })}
+                      />
+                      <div style={{ marginTop: 6 }}>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className={styles.input}
+                          onChange={(e) => handleSiteImageUpload(e, "aboutLogo")}
+                        />
+                        {uploadingAboutLogo && (
+                          <p style={{ color: "#38bdf8", fontSize: "0.85rem", marginTop: 4 }}>
+                            ⏳ Mengunggah logo About...
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <div className={styles.inputGroup}>
+                      <label className={styles.label}>Tahun Berdiri</label>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        value={siteSettings.foundedYear}
+                        onChange={(e) => setSiteSettings({ ...siteSettings, foundedYear: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  <div className={styles.inputGroup}>
+                    <label className={styles.label}>Jabatan Sambutan Ketua</label>
+                    <input
+                      type="text"
+                      className={styles.input}
+                      value={siteSettings.ketuaRole}
+                      onChange={(e) => setSiteSettings({ ...siteSettings, ketuaRole: e.target.value })}
+                    />
+                  </div>
+
+                  <div className={styles.inputGroup}>
+                    <label className={styles.label}>Teks Sambutan Ketua</label>
+                    <textarea
+                      className={styles.input}
+                      rows={3}
+                      value={siteSettings.ketuaDescription}
+                      onChange={(e) => setSiteSettings({ ...siteSettings, ketuaDescription: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                {/* CARD 3: KONTAK */}
+                <div
+                  style={{
+                    background: "rgba(15, 23, 42, 0.75)",
+                    border: "1px solid rgba(255,255,255,0.1)",
+                    borderRadius: 16,
+                    padding: 24,
+                  }}
+                >
+                  <h3 style={{ fontSize: "1.1rem", fontWeight: 700, marginBottom: 16 }}>
+                    📬 Kontak Resmi (Email &amp; Instagram)
+                  </h3>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
+                    <div className={styles.inputGroup}>
+                      <label className={styles.label}>Email Resmi</label>
+                      <input
+                        type="email"
+                        className={styles.input}
+                        value={siteSettings.contactEmail}
+                        onChange={(e) => setSiteSettings({ ...siteSettings, contactEmail: e.target.value })}
+                      />
+                    </div>
+                    <div className={styles.inputGroup}>
+                      <label className={styles.label}>Username Instagram</label>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        value={siteSettings.contactInstagram}
+                        onChange={(e) => setSiteSettings({ ...siteSettings, contactInstagram: e.target.value })}
+                      />
+                    </div>
+                    <div className={styles.inputGroup}>
+                      <label className={styles.label}>Link URL Instagram</label>
+                      <input
+                        type="text"
+                        className={styles.input}
+                        value={siteSettings.contactInstagramUrl}
+                        onChange={(e) => setSiteSettings({ ...siteSettings, contactInstagramUrl: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {settingsError && (
+                  <p style={{ color: "#f87171", fontSize: "0.9rem" }}>{settingsError}</p>
+                )}
+
+                <div>
+                  <button
+                    type="submit"
+                    disabled={savingSettings || uploadingHeroImg || uploadingAboutLogo}
+                    className={styles.primaryBtn}
+                    style={{ width: "auto", padding: "12px 28px" }}
+                  >
+                    {savingSettings ? "Menyimpan..." : "💾 Simpan Pengaturan Beranda"}
+                  </button>
+                </div>
+              </form>
             )}
           </div>
         )}

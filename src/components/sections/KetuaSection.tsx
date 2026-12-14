@@ -1,8 +1,8 @@
 import { ketuaData } from "@/lib/config";
-import { getAnggotaByDivisi } from "@/lib/supabase";
+import { DEFAULT_SITE_SETTINGS, getAnggotaByDivisi, SiteSettings } from "@/lib/supabase";
 import styles from "./KetuaSection.module.css";
 
-export default async function KetuaSection() {
+export default async function KetuaSection({ settings = DEFAULT_SITE_SETTINGS }: { settings?: SiteSettings }) {
   const pengurusHarian = await getAnggotaByDivisi("pengurus-harian");
   const ketuaRow =
     pengurusHarian.find((a) => a.jabatan?.toLowerCase().includes("ketua umum")) ||
@@ -21,8 +21,8 @@ export default async function KetuaSection() {
         <div className={styles.info}>
           <span className={styles.tag}> Sambutan</span>
           <h2 className={styles.name}>{displayName}</h2>
-          <p className={styles.role}>{ketuaData.role}</p>
-          <p className={styles.desc}>{ketuaData.description}</p>
+          <p className={styles.role}>{settings.ketuaRole}</p>
+          <p className={styles.desc}>{settings.ketuaDescription}</p>
           <div className={styles.namaFormal}>{displayNameFormal}</div>
         </div>
         <div className={styles.photoWrap}>

@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { siteConfig } from "@/lib/config";
+import { DEFAULT_SITE_SETTINGS, SiteSettings } from "@/lib/supabase";
 import styles from "./HeroSection.module.css";
 
-export default function HeroSection() {
+export default function HeroSection({ settings = DEFAULT_SITE_SETTINGS }: { settings?: SiteSettings }) {
   return (
     <section className={styles.hero}>
       {/* Background */}
@@ -10,7 +10,7 @@ export default function HeroSection() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           className={styles.bgImg}
-          src="https://kfhptsyexxrlukmonxmm.supabase.co/storage/v1/object/public/images/20251109_100213.jpg"
+          src={settings.heroImage}
           alt=""
         />
         <div className={styles.overlay} />
@@ -19,18 +19,18 @@ export default function HeroSection() {
       {/* Badge */}
       <div className={styles.badge}>
         <span className={styles.badgeDot} />
-        Unit Kegiatan Mahasiswa Resmi
+        {settings.heroBadge}
       </div>
 
       {/* Title */}
       <h1 className={styles.title}>
-        Forum Penalaran
+        {settings.heroTitleLine1}
         <br />
-        <span>Penelitian Ilmiah</span>
+        <span>{settings.heroTitleLine2}</span>
       </h1>
 
       {/* Subtitle */}
-      <p className={styles.sub}>{siteConfig.tagline}</p>
+      <p className={styles.sub}>{settings.heroTagline}</p>
 
       {/* CTA Buttons */}
       <div className={styles.btns}>
@@ -44,8 +44,8 @@ export default function HeroSection() {
 
       {/* Stats */}
       <div className={styles.stats}>
-        {siteConfig.stats.map((stat) => (
-          <div key={stat.label} className={styles.statItem}>
+        {settings.stats.map((stat, idx) => (
+          <div key={`${stat.label}-${idx}`} className={styles.statItem}>
             <div className={styles.statNum}>{stat.number}</div>
             <div className={styles.statLabel}>{stat.label}</div>
           </div>

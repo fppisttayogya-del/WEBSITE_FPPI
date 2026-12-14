@@ -6,20 +6,23 @@ import DivisiGrid from "@/components/sections/DivisiGrid";
 import KetuaSection from "@/components/sections/KetuaSection";
 import BeritaSection from "@/components/sections/BeritaSection";
 import ContactSection from "@/components/sections/ContactSection";
+import { getSiteSettings } from "@/lib/supabase";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
-export default function Home() {
+export default async function Home() {
+  const settings = await getSiteSettings();
+
   return (
     <>
       <Navbar />
       <main>
         {/* HERO */}
-        <HeroSection />
+        <HeroSection settings={settings} />
 
         {/* TENTANG KAMI */}
-        <AboutSection />
+        <AboutSection settings={settings} />
 
         {/* STRUKTUR DIVISI */}
         <section style={{ background: "var(--bg2)", padding: "72px 5% 40px", borderBottom: "1px solid var(--border)" }}>
@@ -41,13 +44,13 @@ export default function Home() {
         </section>
 
         {/* SAMBUTAN KETUA */}
-        <KetuaSection />
+        <KetuaSection settings={settings} />
 
         {/* BERITA & JURNAL RISET */}
         <BeritaSection />
 
         {/* KONTAK */}
-        <ContactSection />
+        <ContactSection settings={settings} />
       </main>
       <Footer />
     </>

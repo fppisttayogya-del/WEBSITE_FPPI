@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { siteConfig } from "@/lib/config";
+import { DEFAULT_SITE_SETTINGS, SiteSettings } from "@/lib/supabase";
 import styles from "./AboutSection.module.css";
 
-export default function AboutSection() {
+export default function AboutSection({ settings = DEFAULT_SITE_SETTINGS }: { settings?: SiteSettings }) {
   return (
     <section className={styles.about}>
       <div className={styles.titleWrap}>
@@ -39,11 +39,11 @@ export default function AboutSection() {
           <div className={styles.img}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="https://kfhptsyexxrlukmonxmm.supabase.co/storage/v1/object/public/images/FPPI_LOGI_NO_BG_HD.png"
+              src={settings.aboutLogo}
               alt="FPPI"
             />
           </div>
-          <div className={styles.badge}>Berdiri sejak {siteConfig.foundedYear}</div>
+          <div className={styles.badge}>Berdiri sejak {settings.foundedYear}</div>
         </div>
       </div>
     </section>
