@@ -29,7 +29,14 @@ export default function ContactSection({ settings = DEFAULT_SITE_SETTINGS }: { s
 
       <div className={styles.inner}>
         <div className={styles.logoWrap}>
-          <div className={styles.logoCircle}>FPPI</div>
+          <div className={styles.logoCircle}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={settings.contactLogo || "/images/logo-fppi.jpg"}
+              alt="Logo UKM FPPI"
+              className={styles.logoImg}
+            />
+          </div>
           <div className={styles.logoName}>UKM FPPI</div>
           <p className={styles.logoSub}>
             Forum Penalaran

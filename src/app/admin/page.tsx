@@ -893,7 +893,7 @@ export default function AdminDashboardPage() {
   // ==========================================
   const handleSiteImageUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    field: "heroImage" | "aboutLogo"
+    field: "heroImage" | "aboutLogo" | "contactLogo"
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -1962,6 +1962,23 @@ export default function AdminDashboardPage() {
                         className={styles.input}
                         value={siteSettings.contactInstagramUrl}
                         onChange={(e) => setSiteSettings({ ...siteSettings, contactInstagramUrl: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  <div className={styles.inputGroup} style={{ marginTop: 12 }}>
+                    <label className={styles.label}>Logo Bagian Kontak (URL atau Upload)</label>
+                    <input
+                      type="text"
+                      className={styles.input}
+                      value={siteSettings.contactLogo || ""}
+                      onChange={(e) => setSiteSettings({ ...siteSettings, contactLogo: e.target.value })}
+                    />
+                    <div style={{ marginTop: 6 }}>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className={styles.input}
+                        onChange={(e) => handleSiteImageUpload(e, "contactLogo")}
                       />
                     </div>
                   </div>

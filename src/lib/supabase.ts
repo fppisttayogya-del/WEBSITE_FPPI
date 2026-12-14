@@ -648,6 +648,7 @@ export interface SiteSettings {
   contactEmail: string;
   contactInstagram: string;
   contactInstagramUrl: string;
+  contactLogo: string;
 }
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
@@ -666,6 +667,7 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   contactEmail: contactData.email,
   contactInstagram: "@fppi_itda",
   contactInstagramUrl: "https://www.instagram.com/fppi_itda/",
+  contactLogo: "/images/logo-fppi.jpg",
 };
 
 /**
