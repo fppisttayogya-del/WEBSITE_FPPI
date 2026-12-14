@@ -3,6 +3,7 @@ import Footer from "@/components/layout/Footer";
 import { getProgramBySlug, getProgramList } from "@/lib/supabase";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import ProgramGalleryClient from "./ProgramGalleryClient";
 import styles from "./page.module.css";
 
 export const dynamic = "force-dynamic";
@@ -59,34 +60,8 @@ export default async function DetailProgramPage({
                         <div className={styles.mainContent}>
                             <h2 className={styles.subTitle}>Tentang Program</h2>
                             <p className={styles.desc}>{program.deskripsi}</p>
-                            <p className={styles.desc}>
-                                Program ini merupakan salah satu program unggulan FPPI yang bertujuan untuk meningkatkan kualitas dan kapasitas anggota dalam bidang penalaran, penelitian, dan penulisan karya ilmiah. Seluruh anggota diharapkan dapat berpartisipasi aktif demi kelancaran dan kesuksesan program ini.
-                            </p>
 
-                            {program.galeri && program.galeri.length > 0 && (
-                                <div className={styles.gallerySection}>
-                                    <h3 className={styles.subTitle}>📸 Dokumentasi Event ({program.galeri.length})</h3>
-                                    <div className={styles.galleryGrid}>
-                                        {program.galeri.map((fotoUrl, idx) => (
-                                            <a
-                                                key={idx}
-                                                href={fotoUrl}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className={styles.galleryItem}
-                                                title={`Lihat dokumentasi ${idx + 1}`}
-                                            >
-                                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                <img
-                                                    src={fotoUrl}
-                                                    alt={`Dokumentasi ${program.judul} #${idx + 1}`}
-                                                    className={styles.galleryImg}
-                                                />
-                                            </a>
-                                        ))}
-                                    </div>
-                                </div>
-                            )}
+                            <ProgramGalleryClient photos={program.galeri || []} title={program.judul} />
 
                             <div style={{ marginTop: 32, padding: "20px 24px", background: "rgba(59, 127, 245, 0.08)", borderRadius: "12px", border: "1px solid rgba(59, 127, 245, 0.2)" }}>
                                 <h4 style={{ fontSize: "15px", fontWeight: 700, color: "#fff", marginBottom: 6 }}>Tertarik Berkolaborasi atau Mengikuti Kegiatan Ini?</h4>
