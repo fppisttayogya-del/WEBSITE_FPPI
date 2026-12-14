@@ -71,19 +71,20 @@ export async function getBeritaList(): Promise<Berita[]> {
  * Mengambil detail 1 berita berdasarkan slug dari Supabase (atau fallback data lokal).
  */
 export async function getBeritaBySlug(slug: string): Promise<Berita | null> {
+  const decodedSlug = decodeURIComponent(slug);
   if (!supabase) {
-    return beritaData.find((b) => b.slug === slug) || null;
+    return beritaData.find((b) => b.slug === decodedSlug) || null;
   }
 
   try {
     const { data, error } = await supabase
       .from("berita")
       .select("*")
-      .eq("slug", slug)
+      .eq("slug", decodedSlug)
       .single();
 
     if (error || !data) {
-      return beritaData.find((b) => b.slug === slug) || null;
+      return beritaData.find((b) => b.slug === decodedSlug) || null;
     }
 
     return {
@@ -521,14 +522,15 @@ export async function getProgramList(): Promise<ProgramItem[]> {
  * Mengambil detail 1 program & dokumentasi berdasarkan slug dari Supabase (fallback ke config.ts).
  */
 export async function getProgramBySlug(slug: string): Promise<ProgramItem | null> {
-  const localMatch = mapLocalPrograms().find((p) => p.slug === slug) || null;
+  const decodedSlug = decodeURIComponent(slug);
+  const localMatch = mapLocalPrograms().find((p) => p.slug === decodedSlug) || null;
   if (!supabase) return localMatch;
 
   try {
     const { data, error } = await supabase
       .from("program")
       .select("*")
-      .eq("slug", slug)
+      .eq("slug", decodedSlug)
       .single();
 
     if (error || !data) return localMatch;

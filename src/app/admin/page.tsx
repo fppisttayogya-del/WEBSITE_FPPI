@@ -564,7 +564,7 @@ export default function AdminDashboardPage() {
     const finalCategory = isCustomCategory ? sanitizeText(customCategory) : beritaFormData.category;
     const safeDate = sanitizeText(beritaFormData.date) || getFormattedCurrentDate();
     const safeImage = beritaFormData.image.trim() || "https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?w=800&q=70";
-    const safeSlug = beritaFormData.slug.trim() || generateSlug(safeTitle);
+    const safeSlug = generateSlug(beritaFormData.slug.trim() || safeTitle);
     const safePdfUrl = beritaFormData.pdf_url.trim();
 
     if (!safeTitle) {
@@ -775,7 +775,7 @@ export default function AdminDashboardPage() {
     const safeKategori = sanitizeText(programFormData.kategori) || "Kegiatan";
     const safeStatus = sanitizeText(programFormData.status) || "Selesai";
     const safeTanggal = sanitizeText(programFormData.tanggal) || getFormattedCurrentDate();
-    const safeSlug = programFormData.slug.trim() || generateSlug(safeJudul);
+    const safeSlug = generateSlug(programFormData.slug.trim() || safeJudul);
     const safeDeskripsi = sanitizeText(programFormData.deskripsi);
     const safeImage =
       programFormData.image.trim() ||
