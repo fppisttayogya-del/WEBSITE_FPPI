@@ -53,8 +53,14 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ data });
       }
       case "deleteBerita": {
-        const { data, error } = await sb.from("berita").delete().eq("id", id);
+        const { data, error } = await sb.from("berita").delete().eq("id", id).select("id");
         if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+        if (!data || data.length === 0) {
+          return NextResponse.json(
+            { error: "Data gagal dihapus. Pastikan SUPABASE_SERVICE_ROLE_KEY sudah diisi di .env.local jika RLS aktif." },
+            { status: 403 }
+          );
+        }
         return NextResponse.json({ data });
       }
       case "seedBerita": {
@@ -83,8 +89,14 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ data });
       }
       case "deleteAnggota": {
-        const { data, error } = await sb.from("anggota").delete().eq("id", id);
+        const { data, error } = await sb.from("anggota").delete().eq("id", id).select("id");
         if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+        if (!data || data.length === 0) {
+          return NextResponse.json(
+            { error: "Data gagal dihapus. Pastikan SUPABASE_SERVICE_ROLE_KEY sudah diisi di .env.local jika RLS aktif." },
+            { status: 403 }
+          );
+        }
         return NextResponse.json({ data });
       }
       case "seedAnggota": {
@@ -113,8 +125,14 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ data });
       }
       case "deleteProgram": {
-        const { data, error } = await sb.from("program").delete().eq("id", id);
+        const { data, error } = await sb.from("program").delete().eq("id", id).select("id");
         if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+        if (!data || data.length === 0) {
+          return NextResponse.json(
+            { error: "Data gagal dihapus. Pastikan SUPABASE_SERVICE_ROLE_KEY sudah diisi di .env.local jika RLS aktif." },
+            { status: 403 }
+          );
+        }
         return NextResponse.json({ data });
       }
       case "seedProgram": {
