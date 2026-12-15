@@ -43,7 +43,16 @@ export async function POST(req: NextRequest) {
     switch (action) {
       // ===== BERITA =====
       case "createBerita": {
-        const { data, error } = await sb.from("berita").insert([payload]).select();
+        let { data, error } = await sb.from("berita").insert([payload]).select();
+        if (error && error.code === "23505" && payload?.slug) {
+          const uniqueSlug = `${payload.slug}-${Date.now().toString(36).slice(-4)}`;
+          const retry = await sb
+            .from("berita")
+            .insert([{ ...payload, slug: uniqueSlug }])
+            .select();
+          data = retry.data;
+          error = retry.error;
+        }
         if (error) return NextResponse.json({ error: error.message }, { status: 400 });
         return NextResponse.json({ data });
       }
@@ -115,7 +124,16 @@ export async function POST(req: NextRequest) {
 
       // ===== PROGRAM =====
       case "createProgram": {
-        const { data, error } = await sb.from("program").insert([payload]).select();
+        let { data, error } = await sb.from("program").insert([payload]).select();
+        if (error && error.code === "23505" && payload?.slug) {
+          const uniqueSlug = `${payload.slug}-${Date.now().toString(36).slice(-4)}`;
+          const retry = await sb
+            .from("program")
+            .insert([{ ...payload, slug: uniqueSlug }])
+            .select();
+          data = retry.data;
+          error = retry.error;
+        }
         if (error) return NextResponse.json({ error: error.message }, { status: 400 });
         return NextResponse.json({ data });
       }
