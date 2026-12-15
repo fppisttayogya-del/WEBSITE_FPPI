@@ -12,13 +12,13 @@
     "@supabase/supabase-js": "^2.116.0",
     "framer-motion": "^12.38.0",
     "next": "^16.2.6",
-    "react": "^18",
-    "react-dom": "^18"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/node": "^20",
-    "@types/react": "^18",
-    "@types/react-dom": "^18",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
     "eslint": "^9.0.0",
     "eslint-config-next": "^16.2.6",
     "typescript": "^5"
